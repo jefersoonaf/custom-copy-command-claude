@@ -1,0 +1,5 @@
+# Force LF on all text files regardless of OS
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+LICENSE text eol=lf

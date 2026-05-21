@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            suffix: windows
+            ext: .exe
+          - os: ubuntu-latest
+            suffix: linux
+            ext: ""
+          - os: macos-latest
+            suffix: macos
+            ext: ""
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Build binary
+        run: >
+          pyinstaller
+          --onefile
+          --name custom-copy-command-claude-${{ matrix.suffix }}
+          --console
+          custom_copy_command_claude.py
+
+      - name: Checksum (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $f = "custom-copy-command-claude-${{ matrix.suffix }}.exe"
+          $h = (Get-FileHash "dist\$f" -Algorithm SHA256).Hash
+          "$h  $f" | Out-File "dist\$f.sha256" -Encoding ASCII
+
+      - name: Checksum (Unix)
+        if: matrix.os != 'windows-latest'
+        run: |
+          cd dist
+          sha256sum "custom-copy-command-claude-${{ matrix.suffix }}" \
+            > "custom-copy-command-claude-${{ matrix.suffix }}.sha256"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.suffix }}
+          path: dist/
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Make Unix binaries executable
+        run: chmod +x dist/custom-copy-command-claude-linux dist/custom-copy-command-claude-macos
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
