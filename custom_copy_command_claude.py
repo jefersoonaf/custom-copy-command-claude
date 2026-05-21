@@ -160,14 +160,24 @@ def _block(reason: str) -> None:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    raw = sys.stdin.buffer.read()
+    # Read stdin — buffer may not be available in all shell/caller contexts
+    try:
+        raw = sys.stdin.buffer.read()
+    except AttributeError:
+        raw = sys.stdin.read().encode("utf-8")
+
     if not raw:
         _err("Error: no input received.")
         sys.exit(1)
 
-    try:
-        data = json.loads(raw.decode("utf-8"))
-    except json.JSONDecodeError:
+    # Decode robustly: try UTF-8-sig (strips BOM), plain UTF-8, then latin-1 fallback
+    for enc in ("utf-8-sig", "utf-8", "latin-1"):
+        try:
+            data = json.loads(raw.decode(enc))
+            break
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+    else:
         _err("Error: invalid JSON input.")
         sys.exit(1)
 
@@ -264,4 +274,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
